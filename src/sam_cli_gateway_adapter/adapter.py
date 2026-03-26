@@ -15,7 +15,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from prompt_toolkit import PromptSession
+from prompt_toolkit import PromptSession, prompt as pt_prompt
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.shortcuts import checkboxlist_dialog
 from rich.console import Console
@@ -300,9 +300,7 @@ class CliGatewayAdapter(GatewayAdapter):
                 if line.lower() in ("exit", "quit"):
                     confirm = await loop.run_in_executor(
                         None,
-                        lambda: self._prompt_session.prompt(
-                            "  Did you mean /quit? [Y/n] "
-                        ),
+                        lambda: pt_prompt("  Did you mean /quit? [Y/n] "),
                     )
                     if confirm.strip().lower() in ("", "y", "yes"):
                         self._shutdown("Goodbye!")
@@ -347,9 +345,9 @@ class CliGatewayAdapter(GatewayAdapter):
     async def _wait_for_response(self) -> None:
         """Wait for the task response event, with a timeout."""
         try:
-            await asyncio.wait_for(self._response_event.wait(), timeout=120)
+            await asyncio.wait_for(self._response_event.wait(), timeout=600)
         except asyncio.TimeoutError:
-            print("\n\033[93m  Response timed out (120s)\033[0m\n")
+            print("\n\033[93m  Response timed out (10m)\033[0m\n")
 
     async def _handle_command(self, command: str, session_id: str) -> Optional[str]:
         """Handle CLI commands. Returns 'exit', 'new_session', or None."""
@@ -397,9 +395,9 @@ class CliGatewayAdapter(GatewayAdapter):
         """Start a new session with confirmation."""
         print("\033[93m  Warning: Starting a new session will start a fresh conversation.")
         print("  You will lose access to current conversation history and artifacts.\033[0m")
-        # Use plain input() — not the prompt session, to avoid auto-complete
-        # and prevent the response from being interpreted as a SAM message
-        confirm = await loop.run_in_executor(None, lambda: input("  Continue? (y/n): "))
+        confirm = await loop.run_in_executor(
+            None, lambda: pt_prompt("  Continue? (y/n): ")
+        )
         if confirm.strip().lower() in ("y", "yes"):
             new_id = self._new_session_id()
             print(f"\033[92m  New session started: {new_id}\033[0m\n")
@@ -488,9 +486,9 @@ class CliGatewayAdapter(GatewayAdapter):
 
         # Wait for response
         try:
-            await asyncio.wait_for(self._response_event.wait(), timeout=120)
+            await asyncio.wait_for(self._response_event.wait(), timeout=600)
         except asyncio.TimeoutError:
-            print("\n\033[93m  Response timed out (120s)\033[0m\n")
+            print("\n\033[93m  Response timed out (10m)\033[0m\n")
 
     async def _cmd_artifacts(self, session_id: str) -> None:
         """List artifacts in the current session."""
@@ -643,7 +641,7 @@ class CliGatewayAdapter(GatewayAdapter):
         log.info("CLI exit requested, scheduling SIGTERM for graceful shutdown.")
         # Schedule SIGTERM slightly deferred so the REPL loop can exit cleanly first.
         # This avoids a race where SIGTERM fires while the loop is still unwinding
-        # and the executor thread holding input() blocks SAM's cleanup.
+        # and the executor thread holding prompt() blocks SAM's cleanup.
         loop = asyncio.get_running_loop()
         loop.call_later(0.5, os.kill, os.getpid(), signal.SIGTERM)
 
