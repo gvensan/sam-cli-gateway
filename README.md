@@ -58,7 +58,7 @@ CLI_GATEWAY_ID=sam-cli-gw-02 sam run config.yaml  # second terminal
 - **Artifact management** to list and download agent-created files
 - **Session management** with deterministic sessions that survive restarts
 - **Feedback** to rate agent responses (published to SAM's feedback topic)
-- **Task cancellation** via Ctrl+C during response
+- **Graceful exit** via `/quit` or Ctrl+D
 
 ## REPL Commands
 
@@ -70,7 +70,6 @@ CLI_GATEWAY_ID=sam-cli-gw-02 sam run config.yaml  # second terminal
 | `/artifacts` | List agent-created files in this session |
 | `/download [file] [path]` | Save artifacts (interactive multi-select if no file given) |
 | `/feedback up\|down [comment]` | Rate the last response |
-| Ctrl+C | Cancel a task in progress |
 | `/help` | Show available commands |
 | `/quit` | Exit the CLI |
 

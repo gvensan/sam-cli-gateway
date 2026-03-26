@@ -8,8 +8,8 @@ import asyncio
 import logging
 import mimetypes
 import os
-import signal
 import shlex
+import signal
 import sys
 import uuid
 from typing import Any, Dict, List, Optional
@@ -104,7 +104,7 @@ class CliGatewayAdapter(GatewayAdapter):
         self._response_event: Optional[asyncio.Event] = None
         self._current_response_text: str = ""
         self._is_first_chunk: bool = True
-        # Track current and last task for Ctrl+C cancel and /feedback
+        # Track current and last task for /feedback
         self._current_task_id: Optional[str] = None
         self._last_task_id: Optional[str] = None
         self._last_session_id: Optional[str] = None
@@ -296,6 +296,19 @@ class CliGatewayAdapter(GatewayAdapter):
                         session_id = result.split(":", 1)[1]
                     continue
 
+                # Catch bare exit/quit and offer the real command
+                if line.lower() in ("exit", "quit"):
+                    confirm = await loop.run_in_executor(
+                        None,
+                        lambda: self._prompt_session.prompt(
+                            "  Did you mean /quit? [Y/n] "
+                        ),
+                    )
+                    if confirm.strip().lower() in ("", "y", "yes"):
+                        self._shutdown("Goodbye!")
+                        return
+                    continue
+
                 # Reset response state and submit to SAM
                 self._response_event.clear()
                 self._current_response_text = ""
@@ -315,7 +328,7 @@ class CliGatewayAdapter(GatewayAdapter):
                     print(f"\n\033[91m  Error submitting task: {e}\033[0m\n")
                     continue
 
-                # Wait for response — Ctrl+C cancels the in-flight task
+                # Wait for response
                 await self._wait_for_response()
 
             except EOFError:
@@ -323,7 +336,6 @@ class CliGatewayAdapter(GatewayAdapter):
                 self._shutdown("Goodbye!")
                 return
             except KeyboardInterrupt:
-                # Ctrl+C at the prompt
                 self._shutdown("Goodbye!")
                 return
             except asyncio.CancelledError:
@@ -333,25 +345,11 @@ class CliGatewayAdapter(GatewayAdapter):
                 print(f"\n\033[91m  Unexpected error: {e}\033[0m\n")
 
     async def _wait_for_response(self) -> None:
-        """Wait for task response. Ctrl+C during wait cancels the task."""
+        """Wait for the task response event, with a timeout."""
         try:
             await asyncio.wait_for(self._response_event.wait(), timeout=120)
         except asyncio.TimeoutError:
             print("\n\033[93m  Response timed out (120s)\033[0m\n")
-        except (KeyboardInterrupt, asyncio.CancelledError):
-            # Ctrl+C during response wait — cancel the task
-            if self._current_task_id:
-                print("\n\033[93m  Cancelling task...\033[0m")
-                try:
-                    await self.context.cancel_task(self._current_task_id)
-                    print("\033[92m  Task cancelled.\033[0m\n")
-                except Exception as e:
-                    print(f"\033[91m  Cancel failed: {e}\033[0m\n")
-                self._current_task_id = None
-            else:
-                print()
-            self._current_response_text = ""
-            self._is_first_chunk = True
 
     async def _handle_command(self, command: str, session_id: str) -> Optional[str]:
         """Handle CLI commands. Returns 'exit', 'new_session', or None."""
@@ -661,7 +659,6 @@ class CliGatewayAdapter(GatewayAdapter):
         print("    /upload <file> [message]    — Send a file to an agent")
         print("    /artifacts                  — List agent-created files in this session")
         print("    /download [file] [path]     — Save artifacts (interactive if no file given)")
-        print("    Ctrl+C                      — Cancel a task in progress")
         print("    /feedback up|down [comment] — Rate the last response")
         print("    /help                       — Show this help message")
         print("    /quit                       — Exit the CLI")
